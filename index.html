@@ -1,0 +1,239 @@
+ <!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FLIPFLOW • Reverse & Float</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.13.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.13.1/firebase-database-compat.js"></script>
+    <style>
+        .message {
+            position: absolute;
+            white-space: nowrap;
+            user-select: none;
+            pointer-events: auto;
+            text-shadow: 0 0 12px currentColor;
+            font-weight: 800;
+            cursor: pointer;
+            transition: transform 0.25s ease;
+        }
+        .message:hover, .message:active {
+            transform: scale(1.12);
+        }
+        #toast {
+            animation: toastPop 0.4s ease;
+        }
+        @keyframes toastPop {
+            0% { transform: scale(0.7) translateY(20px); opacity: 0; }
+            100% { transform: scale(1) translateY(0); opacity: 1; }
+        }
+    </style>
+</head>
+<body class="bg-zinc-950 text-white overflow-hidden font-sans">
+    <div class="relative min-h-screen flex flex-col">
+        <!-- Header -->
+        <div class="flex justify-between items-center p-4 md:p-6 border-b border-zinc-800 z-10 bg-zinc-950">
+            <h1 class="text-4xl md:text-5xl font-black tracking-tighter bg-gradient-to-r from-violet-400 to-cyan-400 bg-clip-text text-transparent">FLIPFLOW</h1>
+            <p class="hidden sm:block text-zinc-400 text-base md:text-lg">Type → Reverse → Fly → Float</p>
+            <div class="flex items-center gap-2 bg-zinc-900 px-4 py-2 rounded-3xl text-sm md:text-base">
+                <span class="text-emerald-400">●</span>
+                <span id="count" class="font-mono text-lg md:text-xl font-bold">0</span>
+                <span class="text-zinc-400">flying</span>
+            </div>
+        </div>
+
+        <!-- Wall -->
+        <div id="wall" class="flex-1 relative overflow-hidden"></div>
+
+        <!-- Input Bar -->
+        <div class="fixed bottom-0 left-0 right-0 bg-zinc-900 border-t border-zinc-700 p-4 md:p-5 z-20">
+            <form id="form" class="max-w-xl mx-auto flex gap-3">
+                <input 
+                    id="input" 
+                    type="text" 
+                    maxlength="55"
+                    class="flex-1 bg-zinc-800 border border-zinc-600 focus:border-violet-500 rounded-3xl px-6 py-4 md:py-5 text-base md:text-xl outline-none placeholder-zinc-500"
+                    placeholder="Type anything... (hello → olleh)">
+                <button 
+                    type="submit"
+                    class="bg-gradient-to-r from-violet-600 to-cyan-500 hover:from-violet-500 hover:to-cyan-400 px-8 md:px-10 rounded-3xl font-bold text-base md:text-xl flex items-center gap-2 shadow-2xl shadow-violet-500/50 transition-all active:scale-95">
+                    Live 
+                    <span class="text-2xl">🚀</span>
+                </button>
+            </form>
+        </div>
+
+        <!-- Toast -->
+        <div id="toast" class="hidden fixed bottom-20 md:bottom-28 left-1/2 -translate-x-1/2 bg-zinc-800 border border-zinc-600 text-white px-6 md:px-8 py-4 rounded-3xl shadow-2xl flex items-center gap-3 text-base md:text-lg z-50 max-w-[90%]">
+        </div>
+    </div>
+
+    <script>
+              // For Firebase JS SDK v7.20.0 and later, measurementId is optional
+const firebaseConfig = {
+  apiKey: "AIzaSyBDZ51mg9_c1yh-FCBTdVDyGg8Glt6GhWc",
+  authDomain: "flipflow-wall.firebaseapp.com",
+  databaseURL: "https://flipflow-wall-default-rtdb.firebaseio.com",
+  projectId: "flipflow-wall",
+  storageBucket: "flipflow-wall.firebasestorage.app",
+  messagingSenderId: "1086529030178",
+  appId: "1:1086529030178:web:2b976830dbbf926bb0227b",
+  measurementId: "G-GZWPQ46WRY"
+};
+
+        firebase.initializeApp(firebaseConfig);
+        const database = firebase.database();
+        const messagesRef = database.ref('messages');
+
+        const wall = document.getElementById('wall');
+        let activeMessages = [];
+
+        function getRandomColor() {
+            return `hsl(${Math.random() * 360}, 85%, 68%)`;
+        }
+
+        function reverseStr(str) {
+            return str.split('').reverse().join('');
+        }
+
+        function createMessageElement(originalText, color) {
+            const reversed = reverseStr(originalText);
+            const div = document.createElement('div');
+            div.className = 'message';
+            div.style.color = color;
+            div.style.fontSize = `${1.1 + Math.random() * 1.1}rem`;   // Chhota size (mobile friendly)
+            div.textContent = reversed;
+            wall.appendChild(div);
+            return div;
+        }
+
+        function addToWall(msgData, flyIn = false) {
+            const { text, color } = msgData;
+            const el = createMessageElement(text, color);
+
+            const vx = (Math.random() - 0.5) * 3.5;
+            const vy = (Math.random() - 0.5) * 3.5;
+            const angle = Math.random() * 360;
+            const aVel = (Math.random() - 0.5) * 2.5;
+
+            const msgObj = { el, vx, vy, angle, aVel, width: 0, height: 0 };
+
+            el.addEventListener('click', (e) => {
+                e.stopImmediatePropagation();
+                showToast(text);
+            });
+
+            setTimeout(() => {
+                msgObj.width = el.offsetWidth;
+                msgObj.height = el.offsetHeight;
+
+                if (flyIn) {
+                    const startX = Math.max(50, Math.min(wall.clientWidth - 100, window.innerWidth / 2));
+                    const startY = wall.clientHeight - 120;
+                    const endX = 60 + Math.random() * (wall.clientWidth - 180);
+                    const endY = 80 + Math.random() * (wall.clientHeight - 250);
+
+                    el.style.left = `${startX}px`;
+                    el.style.top = `${startY}px`;
+                    el.style.opacity = '0';
+
+                    void el.offsetWidth;
+
+                    el.style.transition = 'left 1.4s cubic-bezier(0.34, 1.56, 0.64, 1), top 1.4s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.9s';
+                    el.style.left = `${endX}px`;
+                    el.style.top = `${endY}px`;
+                    el.style.opacity = '1';
+
+                    setTimeout(() => {
+                        el.style.transition = 'none';
+                        activeMessages.push(msgObj);
+                    }, 1600);
+                } else {
+                    const x = 50 + Math.random() * (wall.clientWidth - 200);
+                    const y = 80 + Math.random() * (wall.clientHeight - 250);
+                    el.style.left = `${x}px`;
+                    el.style.top = `${y}px`;
+                    el.style.opacity = '1';
+                    activeMessages.push(msgObj);
+                }
+                updateCount();
+            }, 10);
+        }
+
+        function updateCount() {
+            document.getElementById('count').textContent = activeMessages.length;
+        }
+
+        function showToast(original) {
+            const toast = document.getElementById('toast');
+            const reversed = reverseStr(original);
+            toast.innerHTML = `
+                <span class="text-2xl">✨</span>
+                <div class="min-w-0">
+                    <div class="text-xs text-zinc-400">Original</div>
+                    <div class="text-violet-300 truncate">${original}</div>
+                    <div class="text-xs text-zinc-400 mt-1">On wall</div>
+                    <div class="text-cyan-300 truncate">${reversed}</div>
+                </div>
+            `;
+            toast.classList.remove('hidden');
+            setTimeout(() => toast.classList.add('hidden'), 4200);
+        }
+
+        // Animation loop (mobile pe bhi smooth)
+        function animate() {
+            activeMessages.forEach(m => {
+                if (!m.el || !m.el.isConnected) return;
+
+                let left = parseFloat(m.el.style.left) || 0;
+                let top = parseFloat(m.el.style.top) || 0;
+
+                left += m.vx;
+                top += m.vy;
+
+                const w = m.width || m.el.offsetWidth;
+                const h = m.height || m.el.offsetHeight;
+
+                if (left < 10) { left = 10; m.vx = Math.abs(m.vx) * 0.82; }
+                if (left + w > wall.clientWidth - 10) { left = wall.clientWidth - w - 10; m.vx = -Math.abs(m.vx) * 0.82; }
+                if (top < 20) { top = 20; m.vy = Math.abs(m.vy) * 0.82; }
+                if (top + h > wall.clientHeight - 30) { top = wall.clientHeight - h - 30; m.vy = -Math.abs(m.vy) * 0.82; }
+
+                m.el.style.left = `${left}px`;
+                m.el.style.top = `${top}px`;
+                m.angle += m.aVel;
+                m.el.style.transform = `rotate(${m.angle}deg)`;
+            });
+
+            requestAnimationFrame(animate);
+        }
+
+        // Firebase listeners (same as before)
+        messagesRef.once('value').then(snapshot => {
+            if (snapshot.exists()) {
+                snapshot.forEach(child => addToWall(child.val(), false));
+            }
+            messagesRef.on('child_added', (snapshot) => {
+                addToWall(snapshot.val(), true);
+            });
+        });
+
+        // Form
+        document.getElementById('form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const input = document.getElementById('input');
+            const text = input.value.trim();
+            if (!text) return;
+
+            const color = getRandomColor();
+            messagesRef.push({ text, color, timestamp: Date.now() });
+            input.value = '';
+        });
+
+        requestAnimationFrame(animate);
+
+        console.log('%c✅ FlipFlow Mobile Ready!', 'color:#c4d0ff; font-size:18px;');
+    </script>
+</body>
+</html>
